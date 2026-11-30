@@ -157,16 +157,23 @@ export async function generateLetter(template: Buffer, data: LetterData) {
   const nameBox = measureLabeled(nameXml, "Ügyfél neve:");
   const addressBox = measureLabeled(addressXml, "Címe:");
   const baseSize = halfPointsOf(nameBox.rPr);
-  let valueSize = baseSize;
-  let extra = 0;
-  for (; valueSize >= 18; valueSize -= 1) {
-    extra = lineCount(data.name, nameBox.firstWidth, nameBox.otherWidth, valueSize) - 1 + (lineCount(address, addressBox.firstWidth, addressBox.otherWidth, valueSize) - 1);
-    if (extra <= (canAbsorb ? 1 : 0)) break;
-  }
-  if (valueSize < 18) throw new TemplateError("Az ügyfél neve és címe 9 pontos betűvel sem fér el a levél fejlécében.");
+  // Végső esetben (ha 9 ponttal is két plusz sor kell) az azonosító sor és az „Ügyfél neve:” közötti üres sor is elmarad.
+  const gap = paragraphs[idRow + 1]?.[0];
+  const canAbsorbGap = Boolean(idRow + 1 < nameRow && gap && paragraphText(gap).trim() === "" && !gap.includes("<w:br"));
+  const fit = (allowed: number) => {
+    for (let size = baseSize; size >= 18; size -= 1) {
+      const lines = lineCount(data.name, nameBox.firstWidth, nameBox.otherWidth, size) - 1 + (lineCount(address, addressBox.firstWidth, addressBox.otherWidth, size) - 1);
+      if (lines <= allowed) return { valueSize: size, extra: lines };
+    }
+    return null;
+  };
+  const fitted = fit(canAbsorb ? 1 : 0) ?? (canAbsorb && canAbsorbGap ? fit(2) : null);
+  if (!fitted) throw new TemplateError("Az ügyfél neve és címe 9 pontos betűvel sem fér el a levél fejlécében.");
+  const { valueSize, extra } = fitted;
   replacements.set(nameRow, fillLabeled(nameXml, "Ügyfél neve:", data.name, valueSize));
   replacements.set(addressRow, fillLabeled(addressXml, "Címe:", address, valueSize));
-  if (extra === 1 && spacer) replacements.set(addressRow + 1, "");
+  if (extra >= 1 && spacer) replacements.set(addressRow + 1, "");
+  if (extra === 2) replacements.set(idRow + 1, "");
 
   // Csere pozíció szerint (hátulról előre, hogy a korábbi pozíciók érvényesek maradjanak).
   let out = xml;

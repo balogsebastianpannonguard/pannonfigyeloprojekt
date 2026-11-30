@@ -192,7 +192,11 @@ export function contractNumbers(cols: Pick<ClientColumn, "col" | "value">[]) {
 /** Az értesítő levél fejlécének adatai egy ügyfélhez (a táblázat oszlopaival egyezően). */
 export function clientLetterFields(client: Pick<ClientDocument, "summary" | "cols" | "key" | "filingNo" | "contractFilingNo">) {
   const s = client.summary;
-  const ids = s.ids.join(", ");
+  // A levélre csak az azonosítók kerülnek, a belső megjegyzéseik nélkül (pl. „0827 (tűzjelző)” → „0827”).
+  const ids = s.ids
+    .map((id) => id.replace(/\s*\([^)]*\)/g, "").trim())
+    .filter(Boolean)
+    .join(", ");
   const contracts = contractNumbers(client.cols).join(", ");
   return {
     filing: filingNumber(client.filingNo),
