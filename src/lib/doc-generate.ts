@@ -16,6 +16,8 @@ export type LetterData = {
   name: string;
   /** Cím részei: „irányítószám település”, „utca házszám” – vesszővel egy sorba kerülnek (hosszú címnél a Word tördeli). */
   addressLines: string[];
+  /** A keltezés napja a „Debrecen, 2026. november ……” sor pontjai helyére, pl. „30.”. */
+  day: string;
 };
 
 export class TemplateError extends Error {}
@@ -58,6 +60,16 @@ function fillFiling(paragraph: string, filing: string) {
     else break;
   }
   return result;
+}
+
+/** A keltezés („Debrecen, 2026. november ……”) pontsora helyére a nap kerül, ugyanabban a futásban, ugyanazzal a formázással. */
+function fillDate(xml: string, day: string) {
+  const DOTTED = /^(.*\d{4}\.\s*\p{L}+)\s*[….]+\s*$/u;
+  const runs = [...xml.matchAll(PARAGRAPH)].flatMap((p) => (DOTTED.test(paragraphText(p[0])) ? [...p[0].matchAll(RUN)].map((m) => m[0]) : []));
+  const dotted = runs.filter((run) => /[….]{3,}\s*$/.test(runText(run)));
+  if (dotted.length !== 1) throw new TemplateError("Nem található (pontosan egy) „Debrecen, …… ……” keltezés.");
+  const filled = dotted[0].replace(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/, (_match, text: string) => `<w:t xml:space="preserve">${escapeXml(text.replace(/\s*[….]+\s*$/, ` ${day}`))}</w:t>`);
+  return xml.replace(dotted[0], () => filled);
 }
 
 /** Bekezdés behúzása függő behúzással: az első sor a `start` twipnél, a többi sor a `start + label` twipnél (a címke utáni értékhez igazítva). */
@@ -181,6 +193,7 @@ export async function generateLetter(template: Buffer, data: LetterData) {
     const match = paragraphs[index];
     out = out.slice(0, match.index) + replacements.get(index)! + out.slice(match.index! + match[0].length);
   }
+  out = fillDate(out, data.day);
   // Az eredeti dátummal: ugyanazokból az adatokból bájtra ugyanaz a fájl készül (erre épül a nyomtatási PDF azonosítása).
   zip.file("word/document.xml", out, { createFolders: false, date: file.date });
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
