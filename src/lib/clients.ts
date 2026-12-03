@@ -160,21 +160,49 @@ export const filingNumber = (n?: number) => (n ? `${FILING_PREFIX}${n}` : "");
 export const CONTRACT_FILING_PREFIX = "2027/1/";
 export const contractFilingNumber = (n?: number) => (n ? `${CONTRACT_FILING_PREFIX}${n}` : "");
 
+const FILING_FIELDS = ["filingNo", "contractFilingNo"] as const;
+
+/** Egyedi index mindkét iktatószámra: ugyanaz a szám két ügyfélnél az adatbázis szintjén sem fordulhat elő. */
+let filingIndexes: Promise<unknown> | undefined;
+const ensureFilingIndexes = (collection: Awaited<ReturnType<typeof clientsCol>>) =>
+  (filingIndexes ??= Promise.all(
+    FILING_FIELDS.map((field) =>
+      collection.createIndex({ [field]: 1 }, { unique: true, partialFilterExpression: { [field]: { $exists: true } } }),
+    ),
+  ).catch((error) => {
+    filingIndexes = undefined;
+    throw error;
+  }));
+
 /**
  * Akinek még nincs iktatószáma, a saját sorszám sorrendjében megkapja a következő szabadot (az első ügyfél 2026-19/1).
- * Feltételes írás: ha két kérés egyszerre futna, egy ügyfél akkor sem kap két számot.
+ * Feltételes írás: ha két kérés egyszerre futna, egy ügyfél akkor sem kap két számot; az egyedi index miatt
+ * pedig egy szám sem kerülhet két ügyfélhez – ütközéskor a legnagyobb kiadott szám utánról folytatja.
  */
 export async function assignFilingNumbers() {
   const collection = await clientsCol();
+  await ensureFilingIndexes(collection);
   // Két külön számsor: az értesítő levélé (2026-19/…) és a szerződésé (2027/1/…), mindkettő a saját sorszám sorrendjében.
-  for (const field of ["filingNo", "contractFilingNo"] as const) {
+  for (const field of FILING_FIELDS) {
     const missing = await collection.find({ [field]: { $exists: false } }, { projection: { _id: 1 } }).sort({ seq: 1 }).toArray();
     if (!missing.length) continue;
-    const last = await collection.find({ [field]: { $exists: true } }, { projection: { [field]: 1 } }).sort({ [field]: -1 }).limit(1).next();
-    let next = (last?.[field] ?? 0) + 1;
+    const nextFree = async () => {
+      const last = await collection.find({ [field]: { $exists: true } }, { projection: { [field]: 1 } }).sort({ [field]: -1 }).limit(1).next();
+      return (last?.[field] ?? 0) + 1;
+    };
+    let next = await nextFree();
     for (const { _id } of missing) {
-      const result = await collection.updateOne({ _id, [field]: { $exists: false } }, { $set: { [field]: next } });
-      if (result.modifiedCount) next += 1;
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const result = await collection.updateOne({ _id, [field]: { $exists: false } }, { $set: { [field]: next } });
+          if (result.modifiedCount) next += 1;
+          break;
+        } catch (error) {
+          // Egy párhuzamos kérés már kiadta ezt a számot: a legnagyobb kiadott után folytatjuk.
+          if ((error as { code?: number }).code !== 11000 || attempt >= 20) throw error;
+          next = await nextFree();
+        }
+      }
     }
   }
 }
