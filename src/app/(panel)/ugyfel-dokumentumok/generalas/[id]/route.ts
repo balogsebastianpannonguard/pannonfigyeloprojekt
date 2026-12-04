@@ -22,6 +22,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   let client = await getClient((await params).id);
   if (!client) return new Response("Az ügyfél nem található.", { status: 404 });
+  if (client.list) return new Response("A „Nem rendben ügyfelek” listán lévő ügyfélhez nem készül dokumentum.", { status: 409 });
   if (!client.filingNo || !client.contractFilingNo) {
     await assignFilingNumbers();
     client = await getClient(String(client._id));

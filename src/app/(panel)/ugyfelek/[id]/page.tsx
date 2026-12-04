@@ -7,7 +7,7 @@ import { ClientSections } from "@/components/client-sections";
 import { LogRow } from "@/components/log-row";
 import { PageTitle } from "@/components/page-title";
 import { Panel, Pill, Skeleton, buttonClass } from "@/components/ui";
-import { clientName, getClient } from "@/lib/clients";
+import { clientListPath, clientName, getClient } from "@/lib/clients";
 import { formatAgo, formatStamp } from "@/lib/dates";
 import { listLog } from "@/lib/log";
 import { requireUser } from "@/lib/session";
@@ -34,8 +34,8 @@ async function Client({ params, searchParams }: Pick<PageProps<"/ugyfelek/[id]">
 
   return (
     <div className="space-y-8">
-      <Link href="/ugyfelek" className="inline-flex items-center gap-1.5 text-sm text-white/55 transition hover:text-white">
-        <ArrowLeft size={15} aria-hidden /> Vissza az ügyfelekhez
+      <Link href={clientListPath(client)} className="inline-flex items-center gap-1.5 text-sm text-white/55 transition hover:text-white">
+        <ArrowLeft size={15} aria-hidden /> {client.list ? "Vissza a nem rendben ügyfelekhez" : "Vissza az ügyfelekhez"}
       </Link>
 
       {saved > 0 && (

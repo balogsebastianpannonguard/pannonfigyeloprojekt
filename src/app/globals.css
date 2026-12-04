@@ -22,6 +22,19 @@ body {
   font-family: var(--font-sans);
 }
 
+/* A „Nem rendben ügyfelek” oldal hamburger gombja ezzel rejti el a bal oldali menüt (teljes szélesség). */
+@media (min-width: 64rem) {
+  html[data-sidebar="closed"] .pg-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-sidebar="closed"] .pg-sidebar {
+    display: none;
+  }
+  html[data-sidebar="closed"] .pg-main {
+    max-width: none;
+  }
+}
+
 @layer base {
   :focus-visible {
     outline: 2px solid var(--color-gold);

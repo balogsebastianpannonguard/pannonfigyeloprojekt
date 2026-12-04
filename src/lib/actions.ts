@@ -54,7 +54,7 @@ export async function trackView(path: string) {
   const [pathname, search = ""] = path.split("?");
   // Ügyféloldalaknál a naplóba az ügyfél neve is bekerül (ki melyik ügyfelet nézte meg).
   const clientPage = pathname.match(/^\/ugyfelek\/([0-9a-f]{24})(\/szerkesztes)?$/i);
-  const previewId = pathname === "/ugyfelek" ? new URLSearchParams(search).get("elonezet") : null;
+  const previewId = pathname === "/ugyfelek" || pathname === "/nem-rendben-ugyfelek" ? new URLSearchParams(search).get("elonezet") : null;
   const clientId = clientPage?.[1] ?? (previewId && /^[0-9a-f]{24}$/i.test(previewId) ? previewId : null);
   if (clientId) {
     const client = await getClient(clientId);

@@ -8,11 +8,11 @@ import { UserCard, UserCardSkeleton } from "@/components/user-card";
 
 export default function PanelLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="relative min-h-dvh lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+    <div className="pg-shell relative min-h-dvh lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
       <Backdrop />
       <Live />
 
-      <aside className="sticky top-0 z-10 hidden h-dvh flex-col border-r border-white/8 bg-ink-900/70 p-5 backdrop-blur-xl print:hidden lg:flex">
+      <aside className="pg-sidebar sticky top-0 z-10 hidden h-dvh flex-col border-r border-white/8 bg-ink-900/70 p-5 backdrop-blur-xl print:hidden lg:flex">
         <Brand />
         <div className="-mx-2 mt-8 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [scrollbar-width:thin]">
           <SidebarNav />
@@ -43,7 +43,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
             <SidebarNav compact />
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-5 py-8 pb-28 sm:px-8 lg:py-12 lg:pb-28">{children}</main>
+        <main className="pg-main mx-auto max-w-6xl px-5 py-8 pb-28 sm:px-8 lg:py-12 lg:pb-28">{children}</main>
       </div>
     </div>
   );

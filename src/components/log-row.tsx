@@ -20,7 +20,7 @@ function targetHref(target?: LogEntry["target"]) {
   if (target.type === "task") return `/feladatok/${target.id}`;
   if (target.type === "note") return `/jegyzetek/${target.id}`;
   if (target.type === "post") return "/uzenofal";
-  if (target.type === "client") return target.id ? `/ugyfelek/${target.id}` : "/ugyfelek";
+  if (target.type === "client") return target.id ? `/ugyfelek/${target.id}` : target.label === "Nem rendben ügyfelek" ? "/nem-rendben-ugyfelek" : "/ugyfelek";
   return undefined;
 }
 

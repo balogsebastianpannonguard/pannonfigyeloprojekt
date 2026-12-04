@@ -28,8 +28,20 @@ export type ClientSummary = {
   note: string;
 };
 
+/** Melyik listán van az ügyfél: nincs megadva = az „Ügyfelek” (rendben) lista; `nemrendben` = a „Nem rendben ügyfelek”. */
+export type ClientList = "nemrendben";
+export const CLIENT_LISTS = {
+  "": { path: "/ugyfelek", label: "Ügyfelek" },
+  nemrendben: { path: "/nem-rendben-ugyfelek", label: "Nem rendben ügyfelek" },
+} as const;
+/** A lista szűrője: a fő listán azok, akiknek nincs `list` mezőjük. */
+export const listScope = (list?: ClientList | "") => (list ? { list } : { list: { $exists: false } });
+export const clientListPath = (client: { list?: ClientList }) => CLIENT_LISTS[client.list ?? ""].path;
+
 export type ClientDocument = {
   _id: ObjectId;
+  /** Melyik listán van (lásd `ClientList`); a fő listán nincs ilyen mező. */
+  list?: ClientList;
   /** Vevőkód (Laci listája) – az import egyedi kulcsa. */
   key: string;
   status: string;
@@ -75,6 +87,7 @@ export const CLIENT_SORTS = {
 export type ClientSort = keyof typeof CLIENT_SORTS;
 
 export type ClientQuery = {
+  list?: ClientList | "";
   q?: string;
   freq?: string;
   contract?: string;
@@ -90,7 +103,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export async function listClientRows(query: ClientQuery, { limit = 50, skip = 0 } = {}) {
   const collection = await clientsCol();
-  const filter: Filter<ClientDocument> = {};
+  const filter: Filter<ClientDocument> = { ...listScope(query.list) };
   if (query.q) {
     // Minden szónak szerepelnie kell (sorrendtől függetlenül).
     const words = query.q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
@@ -113,18 +126,19 @@ export async function listClientRows(query: ClientQuery, { limit = 50, skip = 0 
       .limit(limit)
       .toArray(),
     collection.countDocuments(filter),
-    collection.distinct("summary.freq"),
-    collection.distinct("summary.contract"),
-    collection.distinct("status"),
+    collection.distinct("summary.freq", listScope(query.list)),
+    collection.distinct("summary.contract", listScope(query.list)),
+    collection.distinct("status", listScope(query.list)),
   ]);
   const clean = (values: unknown[]) => values.filter((value): value is string => typeof value === "string" && value !== "").sort((a, b) => a.localeCompare(b, "hu"));
   return { rows, total, options: { freqs: clean(freqs), contracts: clean(contracts), statuses: clean(statuses) } };
 }
 
 /** Összesítő a lista fölé (a teljes listára, szűrés nélkül). */
-export async function clientStats() {
+export async function clientStats(list?: ClientList | "") {
   const [stats] = await (await clientsCol())
     .aggregate<{ total: number; ok: number; fee: number; debtors: number; debt: number; marked: number; p1: number; p2: number }>([
+      { $match: listScope(list) },
       {
         $group: {
           _id: null,
@@ -147,7 +161,7 @@ export async function clientStats() {
 export async function listClientBasics() {
   await assignFilingNumbers();
   return (await clientsCol())
-    .find({}, { projection: { key: 1, seq: 1, filingNo: 1, contractFilingNo: 1, printed: 1, summary: 1, "cols.col": 1, "cols.value": 1 } })
+    .find(listScope(), { projection: { key: 1, seq: 1, filingNo: 1, contractFilingNo: 1, printed: 1, summary: 1, "cols.col": 1, "cols.value": 1 } })
     .sort({ seq: 1 })
     .limit(5000)
     .toArray();
@@ -184,7 +198,8 @@ export async function assignFilingNumbers() {
   await ensureFilingIndexes(collection);
   // Két külön számsor: az értesítő levélé (2026-19/…) és a szerződésé (2027/1/…), mindkettő a saját sorszám sorrendjében.
   for (const field of FILING_FIELDS) {
-    const missing = await collection.find({ [field]: { $exists: false } }, { projection: { _id: 1 } }).sort({ seq: 1 }).toArray();
+    // Iktatószámot csak a fő („Ügyfelek”) lista ügyfelei kapnak.
+    const missing = await collection.find({ [field]: { $exists: false }, ...listScope() }, { projection: { _id: 1 } }).sort({ seq: 1 }).toArray();
     if (!missing.length) continue;
     const nextFree = async () => {
       const last = await collection.find({ [field]: { $exists: true } }, { projection: { [field]: 1 } }).sort({ [field]: -1 }).limit(1).next();
@@ -235,8 +250,8 @@ export function clientLetterFields(client: Pick<ClientDocument, "summary" | "col
   };
 }
 
-export async function clientSource() {
-  return (await clientsCol()).findOne({}, { projection: { source: 1 }, sort: { "source.importedAt": -1 } });
+export async function clientSource(list?: ClientList | "") {
+  return (await clientsCol()).findOne(listScope(list), { projection: { source: 1 }, sort: { "source.importedAt": -1 } });
 }
 
 /** A megjelenítendő név: hivatalos név, ha nincs, a vevőkód. */

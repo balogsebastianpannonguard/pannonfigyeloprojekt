@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { CLIENT_CHECKS, cellString, computeSummary, parseCell, type Mark } from "@/lib/client-fields";
-import { clientName, clientsCol, getClient, type ClientColumn } from "@/lib/clients";
+import { CLIENT_LISTS, clientName, clientsCol, getClient, listScope, type ClientColumn } from "@/lib/clients";
 import type { FormState } from "@/lib/form";
 import { writeLog, type Change } from "@/lib/log";
 import { requireUser } from "@/lib/session";
@@ -62,13 +62,13 @@ export async function updateClient(_previous: FormState, formData: FormData): Pr
   let seq = client.seq;
   let swapWith: { _id: typeof client._id; name: string } | null = null;
   if (seqInput && Number(seqInput) !== client.seq) {
-    const total = await collection.countDocuments();
+    const total = await collection.countDocuments(listScope(client.list));
     const wanted = Number(seqInput);
     if (!Number.isInteger(wanted) || wanted < 1 || wanted > total) {
       problems.push(`Sorszám: 1 és ${total} közötti egész szám lehet`);
     } else {
       seq = wanted;
-      const other = await collection.findOne({ seq: wanted, _id: { $ne: client._id } }, { projection: { cols: 1, key: 1 } });
+      const other = await collection.findOne({ seq: wanted, _id: { $ne: client._id }, ...listScope(client.list) }, { projection: { cols: 1, key: 1 } });
       if (other) swapWith = { _id: other._id, name: clientName(other) };
       changes.unshift({ field: "Sorszám", from: String(client.seq ?? ""), to: swapWith ? `${wanted} (helycsere: „${swapWith.name}” → ${client.seq})` : String(wanted) });
     }
@@ -122,7 +122,7 @@ export async function setClientCheck(id: string, key: string, on: boolean): Prom
     target: { type: "client", id: String(client._id), label: name },
     changes: [{ field: check.label, from: on ? "üres" : "pipa", to: on ? "pipa" : "üres" }],
   });
-  revalidatePath("/ugyfelek");
+  revalidatePath(CLIENT_LISTS[client.list ?? ""].path);
   return {};
 }
 

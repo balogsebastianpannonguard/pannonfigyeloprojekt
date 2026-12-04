@@ -1,24 +1,25 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Hourglass } from "lucide-react";
+import { ClientListView } from "@/components/client-list";
 import { PageTitle } from "@/components/page-title";
-import { Empty, Skeleton } from "@/components/ui";
-import { requireUser } from "@/lib/session";
+import { SidebarToggle } from "@/components/sidebar-toggle";
+import { Skeleton } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Nem rendben ügyfelek" };
 
-export default function NotOkClientsPage() {
+export default function NotOkClientsPage({ searchParams }: PageProps<"/nem-rendben-ugyfelek">) {
   return (
     <div className="space-y-8">
-      <PageTitle eyebrow="Nem rendben ügyfelek" title="Nem rendben" accent="ügyfelek." />
-      <Suspense fallback={<Skeleton className="h-64" />}>
-        <ComingSoon />
+      <div className="flex items-start gap-4">
+        <SidebarToggle />
+        <PageTitle eyebrow="Nem rendben ügyfelek" title="Nem rendben" accent="ügyfelek.">
+          Az Excel „NEM RENDBEN” státuszú ügyfelei, külön listán – ugyanúgy szűrhetők, pipálhatók és szerkeszthetők, mint az Ügyfelek.
+          A bal felső gombbal a menü elrejthető, így a táblázat a teljes képernyőt kapja.
+        </PageTitle>
+      </div>
+      <Suspense fallback={<Skeleton className="h-[32rem]" />}>
+        <ClientListView searchParams={searchParams} list="nemrendben" />
       </Suspense>
     </div>
   );
-}
-
-async function ComingSoon() {
-  await requireUser();
-  return <Empty icon={Hourglass} title="Hamarosan…" text="Ez az oldal még készül." />;
 }

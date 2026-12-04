@@ -5,11 +5,14 @@
 //
 // Éles adatbázisba csak akkor ír, ha IMPORT_CONFIRM pontosan a MONGODB_DB nevével egyezik.
 // A vevőkód alapján frissít (upsert), és egy bejegyzést ír a közös naplóba.
+// IMPORT_LIST=nemrendben: a „Nem rendben ügyfelek” listára importál (saját sorszámozással, iktatószám nélkül).
 // A felületen már szerkesztett ügyfeleket NEM írja felül (kihagyja és kiírja őket), hacsak nincs IMPORT_OVERWRITE_EDITED=igen.
 import { readFileSync } from "node:fs";
 import { MongoClient, ObjectId } from "mongodb";
 
-const { MONGODB_URI, MONGODB_DB, IMPORT_CONFIRM, IMPORT_OVERWRITE_EDITED } = process.env;
+const { MONGODB_URI, MONGODB_DB, IMPORT_CONFIRM, IMPORT_OVERWRITE_EDITED, IMPORT_LIST = "" } = process.env;
+if (IMPORT_LIST && IMPORT_LIST !== "nemrendben") throw new Error(`Ismeretlen lista: ${IMPORT_LIST}`);
+const scope = IMPORT_LIST ? { list: IMPORT_LIST } : { list: { $exists: false } };
 const file = process.argv[2];
 if (!file) throw new Error("Add meg a JSON fájl útvonalát.");
 if (!MONGODB_DB.endsWith("_teszt") && IMPORT_CONFIRM !== MONGODB_DB) {
@@ -60,8 +63,8 @@ const skipped = [];
 // Saját sorszám (1, 2, 3…), az Excel-sortól független: aminek még nincs, az Excel-sorrendben kap; az újak a végére kerülnek,
 // a meglévők sorszámához (amit a felületen át is lehet írni) az import nem nyúl.
 const clientsCol = db.collection("clients");
-let nextSeq = (await clientsCol.find({ seq: { $exists: true } }).sort({ seq: -1 }).limit(1).next())?.seq ?? 0;
-for (const doc of await clientsCol.find({ seq: { $exists: false } }, { projection: { _id: 1 } }).sort({ order: 1 }).toArray()) {
+let nextSeq = (await clientsCol.find({ seq: { $exists: true }, ...scope }).sort({ seq: -1 }).limit(1).next())?.seq ?? 0;
+for (const doc of await clientsCol.find({ seq: { $exists: false }, ...scope }, { projection: { _id: 1 } }).sort({ order: 1 }).toArray()) {
   await clientsCol.updateOne({ _id: doc._id }, { $set: { seq: ++nextSeq } });
 }
 
@@ -77,7 +80,11 @@ for (const row of data.rows) {
   const text = (col) => (value(col) === null || value(col) === undefined ? "" : String(value(col)).trim());
   const key = text("B");
   const name = text("C") || key;
-  const existing = await db.collection("clients").findOne({ key }, { projection: { updatedAt: 1 } });
+  const existing = await db.collection("clients").findOne({ key }, { projection: { updatedAt: 1, list: 1 } });
+  if (existing && (existing.list ?? "") !== IMPORT_LIST) {
+    skipped.push(`${name} (már a másik listán van)`);
+    continue;
+  }
   if (existing?.updatedAt && IMPORT_OVERWRITE_EDITED !== "igen") {
     skipped.push(name);
     continue;
@@ -105,7 +112,7 @@ for (const row of data.rows) {
     { key },
     {
       $set: { status: summary.status, order: row.row, cols, summary, search, source: { file: data.file, sheet: data.sheet, row: row.row, importedAt } },
-      $setOnInsert: { _id: new ObjectId(), seq: nextSeq + 1 },
+      $setOnInsert: { _id: new ObjectId(), seq: nextSeq + 1, ...(IMPORT_LIST ? { list: IMPORT_LIST } : {}) },
     },
     { upsert: true },
   ).then((result) => {
@@ -113,17 +120,17 @@ for (const row of data.rows) {
   });
   names.push(name);
 }
-if (skipped.length) console.log(`Kihagyva, mert a felületen szerkesztették: ${skipped.join(", ")}`);
+if (skipped.length) console.log(`Kihagyva (a felületen szerkesztették, vagy a másik listán van): ${skipped.join(", ")}`);
 const fixNote = fixed.length ? ` Szétválasztott, összeragadt objektumazonosító/cím: ${fixed.join(", ")}.` : "";
 await db.collection("log").insertOne({
   _id: new ObjectId(),
   at: importedAt,
   kind: "client",
   action: "client.import",
-  text: `importált ${names.length} ügyfelet a(z) „${data.file}” fájl „${data.sheet}” munkalapjáról: ${names.slice(0, 20).join(", ")}${names.length > 20 ? ` és még ${names.length - 20}` : ""}.${fixNote}`,
+  text: `importált ${names.length} ügyfelet${IMPORT_LIST ? " a „Nem rendben ügyfelek” listára" : ""} a(z) „${data.file}” fájl „${data.sheet}” munkalapjáról: ${names.slice(0, 20).join(", ")}${names.length > 20 ? ` és még ${names.length - 20}` : ""}.${fixNote}`,
   userName: "Adatimport",
   email: "",
-  target: { type: "client", id: "", label: "Ügyfelek" },
+  target: { type: "client", id: "", label: IMPORT_LIST ? "Nem rendben ügyfelek" : "Ügyfelek" },
   ip: "helyi import",
   device: "importszkript",
 });
