@@ -18,6 +18,7 @@ export async function updateClient(_previous: FormState, formData: FormData): Pr
   const user = await requireUser();
   const client = await getClient(String(formData.get("id") ?? ""));
   if (!client) return { error: "Az ügyfél nem található." };
+  if (CLIENT_LISTS[client.list ?? ""].locked) return { error: "Ez az ügyfél zárolt listán van, nem szerkeszthető." };
 
   const version = String(formData.get("version") ?? "");
   const current = (client.updatedAt ?? client.source.importedAt).toISOString();
@@ -111,6 +112,7 @@ export async function setClientCheck(id: string, key: string, on: boolean): Prom
   if (!check || typeof on !== "boolean") return { error: "Ismeretlen jelölőnégyzet." };
   const client = await getClient(String(id));
   if (!client) return { error: "Az ügyfél nem található." };
+  if (CLIENT_LISTS[client.list ?? ""].locked) return { error: "Ez az ügyfél zárolt listán van, nem pipálható." };
   if (Boolean(client.checks?.[check.key]?.on) === on) return {};
 
   await (await clientsCol()).updateOne({ _id: client._id }, { $set: { [`checks.${check.key}`]: { on, at: new Date(), by: user.oid } } });
@@ -134,6 +136,7 @@ export async function markPrinted(id: string, dok: string): Promise<{ error?: st
   if (!(dok in PRINT_DOCS)) return { error: "Ismeretlen dokumentum." };
   const client = await getClient(String(id));
   if (!client) return { error: "Az ügyfél nem található." };
+  if (client.list) return { error: "Ez az ügyfél zárolt listán van." };
   const label = PRINT_DOCS[dok as keyof typeof PRINT_DOCS];
   await (await clientsCol()).updateOne({ _id: client._id }, { $set: { [`printed.${dok}`]: { at: new Date(), by: user.oid, byName: user.name } } });
   const name = clientName(client);

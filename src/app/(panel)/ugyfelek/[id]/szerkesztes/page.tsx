@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { ClientEditForm } from "@/components/client-edit-form";
@@ -25,6 +25,8 @@ async function Edit({ params }: Pick<PageProps<"/ugyfelek/[id]/szerkesztes">, "p
   const { id } = await params;
   const client = await getClient(id);
   if (!client) notFound();
+  // A zárolt listán (Nem rendben ügyfelek) lévő ügyfél nem szerkeszthető.
+  if (client.list) redirect(`/ugyfelek/${id}`);
 
   const listed = new Set(SECTIONS.flatMap((section) => section.cols));
   const sections = [

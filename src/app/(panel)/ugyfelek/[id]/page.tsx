@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, CircleCheck, FileSpreadsheet, History, PencilLine } from "lucide-react";
+import { ArrowLeft, CircleCheck, FileSpreadsheet, History, Lock, PencilLine } from "lucide-react";
 import { ClientSections } from "@/components/client-sections";
 import { LogRow } from "@/components/log-row";
 import { PageTitle } from "@/components/page-title";
@@ -50,9 +50,15 @@ async function Client({ params, searchParams }: Pick<PageProps<"/ugyfelek/[id]">
         </PageTitle>
         <div className="flex flex-wrap items-center gap-2">
           {client.status && <Pill tone={client.status === "RENDBEN" ? "ok" : "error"}>{client.status}</Pill>}
-          <Link href={`/ugyfelek/${id}/szerkesztes`} className={buttonClass("primary")}>
-            <PencilLine size={16} aria-hidden /> Szerkesztés
-          </Link>
+          {client.list ? (
+            <span className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm text-white/60 ring-1 ring-white/10 ring-inset">
+              <Lock size={16} aria-hidden className="text-gold" /> Zárolva – nem szerkeszthető
+            </span>
+          ) : (
+            <Link href={`/ugyfelek/${id}/szerkesztes`} className={buttonClass("primary")}>
+              <PencilLine size={16} aria-hidden /> Szerkesztés
+            </Link>
+          )}
         </div>
       </div>
 

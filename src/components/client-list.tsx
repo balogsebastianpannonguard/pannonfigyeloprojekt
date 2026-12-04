@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ArrowUpDown, Building2, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, FileSpreadsheet, History, ListChecks, PencilLine, Rows3, Search, Table2, TriangleAlert, Wallet, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Building2, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, FileSpreadsheet, History, ListChecks, Lock, PencilLine, Rows3, Search, Table2, TriangleAlert, Wallet, X } from "lucide-react";
 import { ClickableRow } from "@/components/clickable-row";
 import { ClientCheck } from "@/components/client-check";
 import { ClientSections } from "@/components/client-sections";
-import { IdChips, TableCell } from "@/components/client-bits";
+import { IdChips, TableCell, fillStyle, isRed, redIdTest } from "@/components/client-bits";
 import { CloseOnEscape } from "@/components/close-on-escape";
 import { LogRow } from "@/components/log-row";
 import { Empty, Input, Label, Pill, Select, Stat, buttonClass } from "@/components/ui";
@@ -34,7 +34,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export async function ClientListView({ searchParams, list = "" }: { searchParams: SearchParams; list?: ClientList | "" }) {
   await requireUser();
   const params = await searchParams;
-  const basePath = CLIENT_LISTS[list].path;
+  const { path: basePath, locked } = CLIENT_LISTS[list];
   const sortParam = one(params.rendezes);
   const full = one(params.nezet) === "excel";
   const checkFilter = CHECK_FILTERS.find((item) => item.value === one(params.pipa));
@@ -112,6 +112,13 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
         </p>
       )}
 
+      {locked && (
+        <p className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white/65">
+          <Lock size={16} aria-hidden className="shrink-0 text-gold" />
+          Zárolt lista: minden sor csak megtekinthető – nem szerkeszthető és nem pipálható. A színek és a piros betűk úgy látszanak, ahogy az Excelben.
+        </p>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="ügyfél a listán" value={stats.total.toLocaleString("hu-HU")} icon={Building2} hint={`${stats.ok} rendben · ${stats.total - stats.ok} nem rendben`} />
         <Stat label="éves díj összesen (bruttó)" value={`${ft.format(stats.fee / 1000)} e Ft`} icon={Wallet} tone="text-gold" hint={`${ft.format(stats.fee)} Ft`} />
@@ -122,7 +129,11 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
           tone={stats.debtors ? "text-red-300" : "text-white"}
           hint={stats.debt ? `összesen ${ft.format(stats.debt)} Ft` : "nincs lejárt tartozás"}
         />
-        <Stat label="bepipálva" value={`${stats.p1} / ${stats.p2}`} icon={ListChecks} tone="text-emerald-200" hint={CLIENT_CHECKS.map((check) => check.label).join(" / ")} />
+        {locked ? (
+          <Stat label="zárolva – csak megtekinthető" value={stats.total.toLocaleString("hu-HU")} icon={Lock} tone="text-gold" hint="nem szerkeszthető, nem pipálható" />
+        ) : (
+          <Stat label="bepipálva" value={`${stats.p1} / ${stats.p2}`} icon={ListChecks} tone="text-emerald-200" hint={CLIENT_CHECKS.map((check) => check.label).join(" / ")} />
+        )}
       </div>
 
       <form method="get" className="pg-panel grid gap-4 rounded-3xl p-5 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1fr_auto] lg:items-end">
@@ -153,6 +164,7 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
             ))}
           </Select>
         </Label>
+        {!locked && (
         <Label label="Pipák">
           <Select name="pipa" defaultValue={checkFilter?.value ?? ""}>
             <option value="">Mind</option>
@@ -163,7 +175,8 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
             ))}
           </Select>
         </Label>
-        <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-1">
+        )}
+        <div className={`flex flex-wrap items-center gap-2 sm:col-span-2 ${locked ? "lg:col-span-2" : "lg:col-span-1"}`}>
           {full && <input type="hidden" name="nezet" value="excel" />}
           {query.sort !== "sor" && <input type="hidden" name="rendezes" value={query.sort} />}
           {query.desc && <input type="hidden" name="irany" value="le" />}
@@ -222,7 +235,7 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
             </p>
           </div>
           {!full ? (
-            <CompactTable rows={rows} previewId={previewId} names={names} header={header} rowHref={(id) => link({ elonezet: id })} />
+            <CompactTable rows={rows} previewId={previewId} names={names} header={header} rowHref={(id) => link({ elonezet: id })} locked={locked} />
           ) : (
           <div className="max-h-[75vh] overflow-auto [scrollbar-width:thin]">
             <table className="w-max min-w-full border-separate border-spacing-0 text-left text-sm">
@@ -231,7 +244,7 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
                   {header({ label: "Sor", sort: "sor", className: "sticky left-0 z-30 w-14 bg-ink-900" })}
                   {header({ label: "Ügyfél", sort: "nev", className: "sticky left-14 z-30 min-w-64 bg-ink-900 shadow-[1px_0_0_rgb(255_255_255/0.08)]" })}
                   {TABLE_COLS.map((col) => header({ label: labels.get(col) ?? col, sort: SORT_BY_COL[col] }, col))}
-                  {CLIENT_CHECKS.map((check) => header({ label: check.label, className: "text-center" }, check.key))}
+                  {!locked && CLIENT_CHECKS.map((check) => header({ label: check.label, className: "text-center" }, check.key))}
                 </tr>
               </thead>
               <tbody className="[&_td]:border-b [&_td]:border-white/6">
@@ -242,8 +255,15 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
                   return (
                     <ClickableRow key={id} href={link({ elonezet: id })} active={active}>
                       <td className={`sticky left-0 z-10 px-3 py-2.5 align-top text-xs text-white/40 tabular-nums ${active ? "bg-[#1a1d26]" : "bg-ink-900 group-hover:bg-[#15171f]"}`}>{row.seq}.</td>
-                      <td className={`sticky left-14 z-10 min-w-64 px-3 py-2.5 align-top shadow-[1px_0_0_rgb(255_255_255/0.08)] ${active ? "bg-[#1a1d26]" : "bg-ink-900 group-hover:bg-[#15171f]"}`}>
-                        <Link href={link({ elonezet: id })} scroll={false} className="block max-w-64 font-semibold [overflow-wrap:anywhere] group-hover:text-gold">
+                      <td
+                        style={fillStyle(byCol.get("B")) ?? fillStyle(byCol.get("C"))}
+                        className={`sticky left-14 z-10 min-w-64 px-3 py-2.5 align-top shadow-[1px_0_0_rgb(255_255_255/0.08)] ${active ? "bg-[#1a1d26]" : "bg-ink-900 group-hover:bg-[#15171f]"}`}
+                      >
+                        <Link
+                          href={link({ elonezet: id })}
+                          scroll={false}
+                          className={`block max-w-64 font-semibold [overflow-wrap:anywhere] group-hover:text-gold ${isRed(byCol.get("B")) || isRed(byCol.get("C")) ? "text-red-300" : ""}`}
+                        >
                           {row.summary.name}
                         </Link>
                         <span className="mt-0.5 block text-xs text-white/45">{row.key}</span>
@@ -251,7 +271,7 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
                       {TABLE_COLS.map((col) => (
                         <TableCell key={col} column={byCol.get(col)} wide={LONG_COLS.has(col)} />
                       ))}
-                      <CheckCells row={row} names={names} />
+                      {!locked && <CheckCells row={row} names={names} />}
                     </ClickableRow>
                   );
                 })}
@@ -306,7 +326,7 @@ function CheckCells({ row, names }: { row: Pick<ClientDocument, "_id" | "checks"
 }
 
 /** Áttekintő nézet: ügyfelenként egyetlen sor a legfontosabb adatokkal, a végén a két jelölőnégyzettel. */
-function CompactTable({ rows, previewId, names, header, rowHref }: { rows: Row[]; previewId: string; names: Map<string, string>; header: HeaderFn; rowHref: (id: string) => string }) {
+function CompactTable({ rows, previewId, names, header, rowHref, locked }: { rows: Row[]; previewId: string; names: Map<string, string>; header: HeaderFn; rowHref: (id: string) => string; locked: boolean }) {
   return (
     <div className="overflow-x-auto [scrollbar-width:thin]">
       <table className="w-full min-w-[64rem] table-fixed border-separate border-spacing-0 text-left text-sm">
@@ -321,7 +341,7 @@ function CompactTable({ rows, previewId, names, header, rowHref }: { rows: Row[]
             {header({ label: "Objektum", className: "w-28" })}
             {header({ label: "Tartozás", sort: "tartozas", className: "w-24 text-right" })}
             {header({ label: "Kiem.", className: "w-16 text-center" })}
-            {CLIENT_CHECKS.map((check) => header({ label: check.label, className: "w-[3.75rem] px-1 text-center" }, check.key))}
+            {!locked && CLIENT_CHECKS.map((check) => header({ label: check.label, className: "w-[3.75rem] px-1 text-center" }, check.key))}
           </tr>
         </thead>
         <tbody className="[&_td]:border-b [&_td]:border-white/6 [&>tr:nth-child(even):not([aria-selected=true])]:bg-white/[0.025]">
@@ -330,12 +350,17 @@ function CompactTable({ rows, previewId, names, header, rowHref }: { rows: Row[]
             const s = row.summary;
             const yellow = row.cols.filter((column) => column.mark === "sarga").length;
             const red = row.cols.filter((column) => column.mark === "piros").length;
+            // Az Excel-színek (háttér, piros betű) a megfelelő oszlopból: név ← vevőkód (B) / név (C), státusz ← A, …
+            const byCol = new Map(row.cols.map((column) => [column.col, column]));
+            const cell = (col: string) => ({ style: fillStyle(byCol.get(col)), red: isRed(byCol.get(col)) });
+            const nameCell = { style: fillStyle(byCol.get("B")) ?? fillStyle(byCol.get("C")), red: isRed(byCol.get("B")) || isRed(byCol.get("C")) };
+            const redText = (on: boolean) => (on ? "font-medium text-red-300" : "text-white/80");
             return (
               <ClickableRow key={id} href={rowHref(id)} active={previewId === id}>
                 <td className="px-3 py-1.5 text-xs whitespace-nowrap text-white/40 tabular-nums">{row.seq}.</td>
-                <td className="px-3 py-1.5">
+                <td className="px-3 py-1.5" style={nameCell.style}>
                   <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
-                    <Link href={rowHref(id)} scroll={false} title={s.name} className="min-w-[45%] truncate font-semibold group-hover:text-gold">
+                    <Link href={rowHref(id)} scroll={false} title={s.name} className={`min-w-[45%] truncate font-semibold group-hover:text-gold ${nameCell.red ? "text-red-300" : ""}`}>
                       {s.name}
                     </Link>
                     <span title={row.key} className="min-w-0 shrink-[4] truncate text-xs text-white/40">
@@ -343,16 +368,16 @@ function CompactTable({ rows, previewId, names, header, rowHref }: { rows: Row[]
                     </span>
                   </span>
                 </td>
-                <td className="px-3 py-1.5">{s.status ? <Pill tone={s.status === "RENDBEN" ? "ok" : "error"}>{s.status === "RENDBEN" ? "Rendben" : "Nem rendben"}</Pill> : <span className="text-white/20">—</span>}</td>
-                <td className="truncate px-3 py-1.5 whitespace-nowrap text-white/80" title={[s.zip, s.city, s.street].filter(Boolean).join(" ")}>
+                <td className="px-3 py-1.5" style={cell("A").style}>{s.status ? <Pill tone={s.status === "RENDBEN" ? "ok" : "error"}>{s.status === "RENDBEN" ? "Rendben" : "Nem rendben"}</Pill> : <span className="text-white/20">—</span>}</td>
+                <td className={`truncate px-3 py-1.5 whitespace-nowrap ${redText(cell("F").red)}`} style={cell("F").style} title={[s.zip, s.city, s.street].filter(Boolean).join(" ")}>
                   {s.city || <span className="text-white/20">—</span>}
                 </td>
-                <td className="truncate px-3 py-1.5 whitespace-nowrap text-white/80" title={s.freq}>{s.freq || <span className="text-white/20">—</span>}</td>
-                <td className="px-3 py-1.5 text-right whitespace-nowrap text-white/85 tabular-nums">{s.fee !== null ? `${ft.format(s.fee)} Ft` : <span className="text-white/20">—</span>}</td>
-                <td className="overflow-hidden px-3 py-1.5 whitespace-nowrap [&_span.flex-wrap]:flex-nowrap" title={s.ids.join(", ")}>
-                  <IdChips ids={s.ids} max={2} />
+                <td className={`truncate px-3 py-1.5 whitespace-nowrap ${redText(cell("I").red)}`} style={cell("I").style} title={s.freq}>{s.freq || <span className="text-white/20">—</span>}</td>
+                <td className={`px-3 py-1.5 text-right whitespace-nowrap tabular-nums ${redText(cell("K").red)}`} style={cell("K").style}>{s.fee !== null ? `${ft.format(s.fee)} Ft` : <span className="text-white/20">—</span>}</td>
+                <td className="overflow-hidden px-3 py-1.5 whitespace-nowrap [&_span.flex-wrap]:flex-nowrap" style={cell("N").style} title={s.ids.join(", ")}>
+                  <IdChips ids={s.ids} max={2} isRedId={redIdTest(byCol.get("N"))} />
                 </td>
-                <td className={`px-3 py-1.5 text-right whitespace-nowrap tabular-nums ${s.debt > 0 ? "font-semibold text-red-300" : "text-white/20"}`}>
+                <td className={`px-3 py-1.5 text-right whitespace-nowrap tabular-nums ${s.debt > 0 ? "font-semibold text-red-300" : "text-white/20"}`} style={cell("S").style}>
                   {s.debt > 0 ? `${ft.format(s.debt)} Ft` : "—"}
                 </td>
                 <td className="px-3 py-1.5 text-center whitespace-nowrap" title={yellow || red ? `${yellow} sárga, ${red} piros cella az Excelben` : "Nincs kiemelés"}>
@@ -375,7 +400,7 @@ function CompactTable({ rows, previewId, names, header, rowHref }: { rows: Row[]
                     <CircleCheck size={14} aria-label="Nincs kiemelés" className="inline text-white/20" />
                   )}
                 </td>
-                <CheckCells row={row} names={names} />
+                {!locked && <CheckCells row={row} names={names} />}
               </ClickableRow>
             );
           })}
@@ -412,9 +437,15 @@ async function Preview({ id, closeHref }: { id: string; closeHref: string }) {
             </Link>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href={`/ugyfelek/${id}/szerkesztes`} className={buttonClass("primary", "sm")}>
-              <PencilLine size={15} aria-hidden /> Szerkesztés
-            </Link>
+            {client.list ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-white/55 ring-1 ring-white/10 ring-inset">
+                <Lock size={15} aria-hidden className="text-gold" /> Zárolva – nem szerkeszthető
+              </span>
+            ) : (
+              <Link href={`/ugyfelek/${id}/szerkesztes`} className={buttonClass("primary", "sm")}>
+                <PencilLine size={15} aria-hidden /> Szerkesztés
+              </Link>
+            )}
             <Link href={`/ugyfelek/${id}`} className={buttonClass("secondary", "sm")}>
               <ExternalLink size={15} aria-hidden /> Teljes adatlap
             </Link>

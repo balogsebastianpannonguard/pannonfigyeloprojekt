@@ -31,8 +31,9 @@ export type ClientSummary = {
 /** Melyik listán van az ügyfél: nincs megadva = az „Ügyfelek” (rendben) lista; `nemrendben` = a „Nem rendben ügyfelek”. */
 export type ClientList = "nemrendben";
 export const CLIENT_LISTS = {
-  "": { path: "/ugyfelek", label: "Ügyfelek" },
-  nemrendben: { path: "/nem-rendben-ugyfelek", label: "Nem rendben ügyfelek" },
+  "": { path: "/ugyfelek", label: "Ügyfelek", locked: false },
+  /** Zárolt: csak megtekinthető (nem szerkeszthető, nem pipálható), és nem kerül az ügyfél-dokumentumokhoz. */
+  nemrendben: { path: "/nem-rendben-ugyfelek", label: "Nem rendben ügyfelek", locked: true },
 } as const;
 /** A lista szűrője: a fő listán azok, akiknek nincs `list` mezőjük. */
 export const listScope = (list?: ClientList | "") => (list ? { list } : { list: { $exists: false } });

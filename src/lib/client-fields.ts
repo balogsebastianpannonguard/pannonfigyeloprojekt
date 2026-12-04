@@ -5,7 +5,20 @@
 
 export type Mark = "piros" | "sarga";
 export type CellValue = string | number | null;
-export type ColumnLike = { col: string; label: string; value: CellValue; mark?: Mark; raw?: CellValue };
+export type ColumnLike = {
+  col: string;
+  label: string;
+  value: CellValue;
+  mark?: Mark;
+  raw?: CellValue;
+  /** Az Excel-cella háttérszíne (#RRGGBB), ha az import eltárolta (a „Nem rendben” listánál minden szín). */
+  fill?: string;
+  /** Piros betű az Excelben (a sárga hátterű celláknál is, ahol a `mark` „sarga”). */
+  red?: boolean;
+  bold?: boolean;
+  /** Ha a cellában csak a szöveg egy része piros: a szöveg darabjai. */
+  runs?: { text: string; red?: boolean }[];
+};
 
 /**
  * A lista végén lévő két jelölőnégyzet (alapból mindkettő üres). A felirat itt egy helyen átírható;
