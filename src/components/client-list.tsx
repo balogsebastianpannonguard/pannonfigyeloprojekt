@@ -288,9 +288,31 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
               ) : (
                 <span />
               )}
-              <span className="text-white/50">
-                {page}. / {pages} oldal
-              </span>
+              {/* Ugrás oldalra: a szám beírása után Enter (vagy az „Ugrás” gomb); a szűrők és a rendezés megmaradnak. */}
+              <form action={basePath} method="get" className="flex items-center gap-2 text-white/50">
+                {[...new URL(link({ oldal: "", elonezet: "" }), "http://x").searchParams].map(([key, value]) => (
+                  <input key={key} type="hidden" name={key} value={value} />
+                ))}
+                <label htmlFor="ugras-oldalra" className="sr-only">
+                  Ugrás oldalra
+                </label>
+                <input
+                  id="ugras-oldalra"
+                  name="oldal"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={pages}
+                  defaultValue={page}
+                  key={page}
+                  title="Írd be az oldalszámot, majd nyomj Entert"
+                  className="h-8 w-16 rounded-lg border border-white/15 bg-white/5 px-2 text-center text-white outline-none [appearance:textfield] focus:border-gold-bright/60 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <span>/ {pages} oldal</span>
+                <button type="submit" className={buttonClass("ghost", "sm")}>
+                  Ugrás
+                </button>
+              </form>
               {page < pages ? (
                 <Link href={link({ oldal: String(page + 1), elonezet: "" })} className={buttonClass("ghost", "sm")}>
                   Következő <ChevronRight size={15} aria-hidden />
