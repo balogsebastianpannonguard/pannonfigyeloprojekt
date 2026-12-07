@@ -55,7 +55,10 @@ const idList = (value) =>
 const data = JSON.parse(readFileSync(file, "utf8"));
 const client = await new MongoClient(MONGODB_URI).connect();
 const db = client.db(MONGODB_DB);
-await db.collection("clients").createIndex({ key: 1 }, { unique: true });
+// A vevőkód listánként egyedi: ugyanaz az ügyfél a „Nem rendben” listán is maradhat, miközben a fő listára is felkerül.
+const indexes = await db.collection("clients").indexes();
+if (indexes.some((index) => index.name === "key_1")) await db.collection("clients").dropIndex("key_1");
+await db.collection("clients").createIndex({ list: 1, key: 1 }, { unique: true });
 const importedAt = new Date();
 const names = [];
 const fixed = [];
@@ -80,11 +83,7 @@ for (const row of data.rows) {
   const text = (col) => (value(col) === null || value(col) === undefined ? "" : String(value(col)).trim());
   const key = text("B");
   const name = text("C") || key;
-  const existing = await db.collection("clients").findOne({ key }, { projection: { updatedAt: 1, list: 1 } });
-  if (existing && (existing.list ?? "") !== IMPORT_LIST) {
-    skipped.push(`${name} (már a másik listán van)`);
-    continue;
-  }
+  const existing = await db.collection("clients").findOne({ key, ...scope }, { projection: { updatedAt: 1 } });
   if (existing?.updatedAt && IMPORT_OVERWRITE_EDITED !== "igen") {
     skipped.push(name);
     continue;
@@ -109,7 +108,7 @@ for (const row of data.rows) {
     .join(" ")
     .toLowerCase();
   await db.collection("clients").updateOne(
-    { key },
+    { key, ...scope },
     {
       $set: { status: summary.status, order: row.row, cols, summary, search, source: { file: data.file, sheet: data.sheet, row: row.row, importedAt } },
       $setOnInsert: { _id: new ObjectId(), seq: nextSeq + 1, ...(IMPORT_LIST ? { list: IMPORT_LIST } : {}) },
@@ -120,7 +119,7 @@ for (const row of data.rows) {
   });
   names.push(name);
 }
-if (skipped.length) console.log(`Kihagyva (a felületen szerkesztették, vagy a másik listán van): ${skipped.join(", ")}`);
+if (skipped.length) console.log(`Kihagyva (a felületen szerkesztették): ${skipped.join(", ")}`);
 const fixNote = fixed.length ? ` Szétválasztott, összeragadt objektumazonosító/cím: ${fixed.join(", ")}.` : "";
 await db.collection("log").insertOne({
   _id: new ObjectId(),
