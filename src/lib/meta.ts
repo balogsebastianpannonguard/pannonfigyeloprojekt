@@ -29,6 +29,8 @@ export function pageName(path: string) {
   if (path === "/nem-rendben-ugyfelek") return "a Nem rendben ügyfelek listáját";
   if (path.endsWith("/szerkesztes")) return "egy ügyfél szerkesztését";
   if (path.startsWith("/ugyfelek/")) return "egy ügyfél adatlapját";
+  if (path === "/szamlazas") return "a Számlázás listáját";
+  if (path.startsWith("/szamlazas/")) return "egy számlázási adatlapot";
   if (path === "/uzenofal") return "az Üzenőfalat";
   if (path === "/jegyzetek") return "a Jegyzeteket";
   if (path.startsWith("/jegyzetek/")) return "egy jegyzetet";
