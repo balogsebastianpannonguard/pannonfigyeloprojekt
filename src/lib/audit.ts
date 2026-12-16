@@ -5,6 +5,7 @@ import { writeLog } from "@/lib/log";
 export type AuditEvent =
   | "register"
   | "login.success"
+  | "login.sso"
   | "login.failure"
   | "login.locked"
   | "logout"
@@ -14,6 +15,7 @@ export type AuditEvent =
 const TEXT: Record<AuditEvent, string> = {
   register: "regisztrált és csatlakozott a projekthez",
   "login.success": "belépett",
+  "login.sso": "belépett a bemutató-elosztóból",
   "login.failure": "sikertelen belépési kísérlet (hibás jelszó vagy cím)",
   "login.locked": "túl sok belépési kísérlet, ideiglenesen zárolva",
   logout: "kijelentkezett",
