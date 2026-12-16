@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { ObjectId, type Filter } from "mongodb";
 import { addDays, budapestTime } from "@/lib/dates";
 import { getDb } from "@/lib/mongodb";
+import { naploAudit, naploData } from "@/lib/naplo";
 
 /**
  * A közös napló: minden belépés, oldalmegnyitás és művelet ide kerül, a végrehajtó nevével, idővel, IP-címmel és
@@ -94,6 +95,20 @@ export async function writeLog(
       ip,
       device: deviceName(requestHeaders.get("user-agent") ?? ""),
     });
+    // Tükrözés a központi tevékenységnaplóba (Logok modul). Az oldalmegnyitásokat ott a böngészős követő rögzíti.
+    if (entry.kind === "auth") await naploAudit(entry.action, { email: actor.email, userId: actor.oid });
+    else if (entry.kind !== "view") {
+      await naploData(
+        entry.action,
+        `${entry.text}${entry.target?.label ? ` – ${entry.target.label}` : ""}`,
+        {
+          kind: entry.kind,
+          ...(entry.target && { target: `${entry.target.type}:${entry.target.id}` }),
+          ...(entry.changes?.length && { changes: entry.changes.slice(0, 12).map((change) => `${change.field}: ${change.from.slice(0, 80)} → ${change.to.slice(0, 80)}`) }),
+        },
+        { email: actor.email, name: actor.name, ...(actor.oid && { id: String(actor.oid) }) },
+      );
+    }
     if (actor.oid) {
       void (await getDb()).collection("users").updateOne({ _id: actor.oid }, { $set: { lastSeenAt: now } }).catch(() => undefined);
     }
