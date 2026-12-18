@@ -1,15 +1,17 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ArrowUpDown, Building2, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, FileSpreadsheet, History, ListChecks, Lock, PencilLine, Rows3, Search, Table2, TriangleAlert, Wallet, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, Building2, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, FileSpreadsheet, History, ListChecks, Lock, PencilLine, Rows3, Search, Table2, TriangleAlert, Wallet, X } from "lucide-react";
 import { ClickableRow } from "@/components/clickable-row";
 import { ClientCheck } from "@/components/client-check";
 import { ClientSections } from "@/components/client-sections";
 import { IdChips, TableCell, fillStyle, isRed, redIdTest } from "@/components/client-bits";
 import { CloseOnEscape } from "@/components/close-on-escape";
+import { LaciBadges, LaciPanel } from "@/components/laci-bits";
 import { LogRow } from "@/components/log-row";
 import { Empty, Input, Label, Pill, Select, Stat, buttonClass } from "@/components/ui";
 import { CLIENT_CHECKS, LONG_COLS, type CheckKey } from "@/lib/client-fields";
-import { CLIENT_LISTS, CLIENT_SORTS, clientName, clientSource, clientStats, getClient, listClientRows, type ClientDocument, type ClientList, type ClientQuery, type ClientSort } from "@/lib/clients";
+import { CLIENT_LISTS, CLIENT_SORTS, clientName, clientSource, clientStats, getClient, laciCounts, laciFilterValue, listClientRows, type ClientDocument, type ClientList, type ClientQuery, type ClientSort } from "@/lib/clients";
 import { formatAgo, formatStamp } from "@/lib/dates";
+import { LACI_TAGS } from "@/lib/laci";
 import { listLog } from "@/lib/log";
 import { requireUser } from "@/lib/session";
 import { nameMap } from "@/lib/workspace";
@@ -27,6 +29,9 @@ const CHECK_FILTERS = CLIENT_CHECKS.flatMap((check) => [
   { value: `${check.key}-igen`, label: `${check.label}: bepipálva`, key: check.key as CheckKey, on: true },
   { value: `${check.key}-nem`, label: `${check.label}: üres`, key: check.key as CheckKey, on: false },
 ]);
+
+/** A jelölés-sáv színes pöttyei – ugyanazok a színek, mint a sorok címkéin. */
+const LACI_DOTS = { ok: "bg-emerald-400", error: "bg-red-400", warning: "bg-amber-400", info: "bg-mist", muted: "bg-white/40" } as const;
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -46,20 +51,24 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
     status: one(params.statusz),
     marked: one(params.kiemelt) === "igen",
     check: checkFilter && { key: checkFilter.key, on: checkFilter.on },
+    laci: laciFilterValue(one(params.laci)),
     sort: sortParam in CLIENT_SORTS ? (sortParam as ClientSort) : "sor",
     desc: one(params.irany) === "le",
   };
   const page = Math.max(1, Math.min(1000, Number(one(params.oldal)) || 1));
   const previewId = one(params.elonezet);
-  const [{ rows, total, options }, latest, stats, names] = await Promise.all([
+  const [{ rows, total, options }, latest, stats, names, laci] = await Promise.all([
     listClientRows(query, { limit: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE }),
     clientSource(list),
     clientStats(list),
     nameMap(),
+    laciCounts(list),
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const filtered = Boolean(query.q || query.freq || query.contract || query.status || query.marked || query.check);
+  const filtered = Boolean(query.q || query.freq || query.contract || query.status || query.marked || query.check || query.laci);
   const labels = new Map((rows[0]?.cols ?? []).map((column) => [column.col, column.label]));
+  // Hány legördülő szűrő van a keresőmező mellett (a rács oszlopaihoz): számlázás, szerződés, státusz + pipák + Laci lista.
+  const selects = 3 + (locked ? 0 : 1) + (laci.any > 0 ? 1 : 0);
 
   const link = (overrides: Record<string, string>) => {
     const search = new URLSearchParams();
@@ -70,6 +79,7 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
       statusz: query.status ?? "",
       kiemelt: query.marked ? "igen" : "",
       pipa: checkFilter?.value ?? "",
+      laci: query.laci ?? "",
       nezet: full ? "excel" : "",
       rendezes: query.sort === "sor" ? "" : (query.sort ?? ""),
       irany: query.desc ? "le" : "",
@@ -136,7 +146,52 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
         )}
       </div>
 
-      <form method="get" className="pg-panel grid gap-4 rounded-3xl p-5 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1fr_auto] lg:items-end">
+      {laci.any > 0 && (
+        <section className="pg-panel rounded-3xl p-5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <BadgeCheck size={16} aria-hidden className="text-gold" /> Laci lista – fizetési jelölések
+            </h2>
+            <p className="text-sm text-white/50">{laci.any} ügyfélnél van jelölés; kattints egy jelölésre a szűréshez.</p>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[{ value: "barmi", label: "Bármilyen jelölés", count: laci.any, dot: "" }, ...laci.tags.map(({ tag, count }) => ({ value: tag as string, label: LACI_TAGS[tag].label, count, dot: LACI_DOTS[LACI_TAGS[tag].tone] }))].map(({ value, label, count, dot }) => {
+              const current = query.laci === value;
+              return (
+                <Link
+                  key={value}
+                  href={link({ laci: current ? "" : value, oldal: "", elonezet: "" })}
+                  scroll={false}
+                  aria-current={current ? "true" : undefined}
+                  className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium ring-1 transition ring-inset ${
+                    current ? "bg-gold text-ink-950 ring-gold" : "bg-white/5 text-white/75 ring-white/10 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  {dot && <span aria-hidden className={`size-2 rounded-full ${dot}`} />}
+                  {label}
+                  <span className={`tabular-nums ${current ? "text-ink-950/70" : "text-white/45"}`}>{count}</span>
+                </Link>
+              );
+            })}
+          </div>
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-white/55 transition hover:text-white">Mit jelentenek a jelölések?</summary>
+            <dl className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-[12rem_1fr]">
+              {laci.tags.map(({ tag }) => (
+                <div key={tag} className="contents">
+                  <dt className="font-semibold text-white/85">{LACI_TAGS[tag].label}</dt>
+                  <dd className="text-white/60">{LACI_TAGS[tag].meaning || "Így áll az Excelben – ehhez a jelöléshez nem kaptunk külön magyarázatot."}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 text-xs text-white/40">
+              A jelölések a Laci lista (Havi, Negyedéves, Féléves, Éves munkalap) sorai elé kézzel írt megjegyzések; szerződésszám alapján kerültek az ügyfelekhez. A részletek az ügyfél előnézetében és adatlapján látszanak.
+            </p>
+          </details>
+        </section>
+      )}
+
+      <form method="get" className={`pg-panel grid gap-4 rounded-3xl p-5 sm:grid-cols-2 lg:items-end ${selects === 5 ? "lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1fr_1fr_auto]" : "lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1fr_auto]"}`}>
         <Label label="Keresés">
           <Input name="q" defaultValue={query.q} placeholder="Név, vevőkód, cím, azonosító, telefon…" />
         </Label>
@@ -176,7 +231,20 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
           </Select>
         </Label>
         )}
-        <div className={`flex flex-wrap items-center gap-2 sm:col-span-2 ${locked ? "lg:col-span-2" : "lg:col-span-1"}`}>
+        {laci.any > 0 && (
+          <Label label="Laci lista">
+            <Select name="laci" defaultValue={query.laci ?? ""}>
+              <option value="">Mind</option>
+              <option value="barmi">Bármelyik</option>
+              {laci.tags.map(({ tag }) => (
+                <option key={tag} value={tag}>
+                  {LACI_TAGS[tag].label}
+                </option>
+              ))}
+            </Select>
+          </Label>
+        )}
+        <div className={`flex flex-wrap items-center gap-2 sm:col-span-2 ${selects === 3 ? "lg:col-span-2" : "lg:col-span-1"}`}>
           {full && <input type="hidden" name="nezet" value="excel" />}
           {query.sort !== "sor" && <input type="hidden" name="rendezes" value={query.sort} />}
           {query.desc && <input type="hidden" name="irany" value="le" />}
@@ -189,7 +257,7 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
             </Link>
           )}
         </div>
-        <label className="flex items-center gap-2 text-sm text-white/65 sm:col-span-2 lg:col-span-6">
+        <label className="flex items-center gap-2 text-sm text-white/65 sm:col-span-2 lg:col-span-full">
           <input type="checkbox" name="kiemelt" value="igen" defaultChecked={query.marked} className="size-4 accent-gold" />
           Csak azok, akiknél az Excelben van kiemelt (piros vagy sárga) cella
         </label>
@@ -243,6 +311,7 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
                 <tr>
                   {header({ label: "Sor", sort: "sor", className: "sticky left-0 z-30 w-14 bg-ink-900" })}
                   {header({ label: "Ügyfél", sort: "nev", className: "sticky left-14 z-30 min-w-64 bg-ink-900 shadow-[1px_0_0_rgb(255_255_255/0.08)]" })}
+                  {laci.any > 0 && header({ label: "Laci lista" }, "laci")}
                   {TABLE_COLS.map((col) => header({ label: labels.get(col) ?? col, sort: SORT_BY_COL[col] }, col))}
                   {!locked && CLIENT_CHECKS.map((check) => header({ label: check.label, className: "text-center" }, check.key))}
                 </tr>
@@ -268,6 +337,22 @@ export async function ClientListView({ searchParams, list = "" }: { searchParams
                         </Link>
                         <span className="mt-0.5 block text-xs text-white/45">{row.key}</span>
                       </td>
+                      {laci.any > 0 && (
+                        <td className="px-3 py-2.5 align-top">
+                          {row.laci ? (
+                            <span className="flex flex-col items-start gap-1">
+                              <LaciBadges laci={row.laci} max={3} />
+                              {row.laci.notes.map((note) => (
+                                <span key={`${note.sheet}-${note.row}`} className="text-xs whitespace-nowrap text-white/45">
+                                  {[note.note, note.extra].filter(Boolean).join(" · ")}
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <span className="text-white/20">—</span>
+                          )}
+                        </td>
+                      )}
                       {TABLE_COLS.map((col) => (
                         <TableCell key={col} column={byCol.get(col)} wide={LONG_COLS.has(col)} />
                       ))}
@@ -388,6 +473,11 @@ function CompactTable({ rows, previewId, names, header, rowHref, locked }: { row
                     <span title={row.key} className="min-w-0 shrink-[4] truncate text-xs text-white/40">
                       {row.key}
                     </span>
+                    {row.laci && (
+                      <span className="ml-auto self-center">
+                        <LaciBadges laci={row.laci} />
+                      </span>
+                    )}
                   </span>
                 </td>
                 <td className="px-3 py-1.5" style={cell("A").style}>{s.status ? <Pill tone={s.status === "RENDBEN" ? "ok" : "error"}>{s.status === "RENDBEN" ? "Rendben" : "Nem rendben"}</Pill> : <span className="text-white/20">—</span>}</td>
@@ -479,6 +569,11 @@ async function Preview({ id, closeHref }: { id: string; closeHref: string }) {
           )}
         </header>
         <div className="flex-1 overflow-y-auto p-5 [scrollbar-width:thin] sm:p-6">
+          {client.laci && (
+            <div className="mb-6">
+              <LaciPanel laci={client.laci} compact />
+            </div>
+          )}
           <ClientSections cols={client.cols} compact />
           {history.rows.length > 0 && (
             <section className="mt-8">

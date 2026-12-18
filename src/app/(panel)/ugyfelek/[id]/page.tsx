@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, CircleCheck, FileSpreadsheet, History, Lock, PencilLine } from "lucide-react";
 import { ClientSections } from "@/components/client-sections";
+import { LaciPanel } from "@/components/laci-bits";
 import { LogRow } from "@/components/log-row";
 import { PageTitle } from "@/components/page-title";
 import { Panel, Pill, Skeleton, buttonClass } from "@/components/ui";
@@ -61,6 +62,8 @@ async function Client({ params, searchParams }: Pick<PageProps<"/ugyfelek/[id]">
           )}
         </div>
       </div>
+
+      <LaciPanel laci={client.laci} />
 
       <ClientSections cols={client.cols} />
 
