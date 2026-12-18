@@ -474,7 +474,7 @@ function CompactTable({ rows, previewId, names, header, rowHref, locked }: { row
                       {row.key}
                     </span>
                     {row.laci && (
-                      <span className="ml-auto self-center">
+                      <span className="ml-auto max-w-[55%] shrink-0 self-center overflow-hidden">
                         <LaciBadges laci={row.laci} />
                       </span>
                     )}

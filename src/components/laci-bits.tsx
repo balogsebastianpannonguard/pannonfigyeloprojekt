@@ -1,13 +1,14 @@
 import { BadgeCheck, FileSpreadsheet } from "lucide-react";
 import { Pill } from "@/components/ui";
 import { formatStamp } from "@/lib/dates";
-import { LACI_TAGS, laciBadges, laciTitle, type LaciInfo, type LaciTag } from "@/lib/laci";
+import { LACI_TAGS, laciBadges, laciTitle, type LaciInfo, type LaciTag, type LaciTone } from "@/lib/laci";
 
 const ft = new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 0 });
 const money = (value: number | null) => (typeof value === "number" ? `${ft.format(value)} Ft` : "—");
 
-export function LaciPill({ tag }: { tag: LaciTag }) {
-  return <Pill tone={LACI_TAGS[tag].tone}>{LACI_TAGS[tag].label}</Pill>;
+export function LaciPill({ tag, short = false }: { tag: LaciTag; short?: boolean }) {
+  const info: { label: string; short?: string; tone: LaciTone } = LACI_TAGS[tag];
+  return <Pill tone={info.tone}>{(short && info.short) || info.label}</Pill>;
 }
 
 /** A lista sorában: a Laci lista jelölése(i) címkeként; a részletek az egér alatt (és az előnézetben). */
@@ -17,7 +18,7 @@ export function LaciBadges({ laci, max = 2 }: { laci?: LaciInfo; max?: number })
   return (
     <span className="inline-flex shrink-0 items-center gap-1" title={`Laci lista\n${laciTitle(laci)}`}>
       {badges.slice(0, max).map((tag) => (
-        <LaciPill key={tag} tag={tag} />
+        <LaciPill key={tag} tag={tag} short />
       ))}
       {badges.length > max && <span className="text-xs text-white/45">+{badges.length - max}</span>}
     </span>

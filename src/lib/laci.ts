@@ -10,11 +10,11 @@ export type LaciTone = "ok" | "error" | "warning" | "info" | "muted";
 
 /**
  * Jelölésfajták. A `meaning` a kollégáktól kapott jelmagyarázat; amelyik jelöléshez nem kaptunk magyarázatot,
- * annál nincs – ott csak az Excel szövege látszik, nem találgatunk.
+ * annál nincs – ott csak az Excel szövege látszik, nem találgatunk. A `short` a lista keskeny sorában látszó rövid alak.
  */
 export const LACI_TAGS = {
   fizetve: { label: "Fizetve", tone: "ok", meaning: "Fizetve." },
-  fizetve2022: { label: "2022-es elvezetve, fizetve", tone: "ok", meaning: "A 2023-as ki van fizetve, a 2022-est töröljük." },
+  fizetve2022: { label: "2022-es elvezetve, fizetve", short: "Fizetve · 2022", tone: "ok", meaning: "A 2023-as ki van fizetve, a 2022-est töröljük." },
   elvezetni: { label: "Elvezetni", tone: "error", meaning: "Le kell írni költségként, nem fog befolyni." },
   torolni: { label: "Törölni", tone: "error", meaning: "Le kell írni költségként, nem fog befolyni." },
   felujitas: { label: "Felújítás", tone: "warning", meaning: "Azt mondták, felújítás volt – utána kell nézni." },
@@ -26,7 +26,7 @@ export const LACI_TAGS = {
   egyeb: { label: "Egyéb jelölés", tone: "muted", meaning: "" },
   /** A megjegyzés melletti oszlop: „fsz kiment”. */
   fsz: { label: "fsz kiment", tone: "muted", meaning: "" },
-} as const satisfies Record<string, { label: string; tone: LaciTone; meaning: string }>;
+} as const satisfies Record<string, { label: string; short?: string; tone: LaciTone; meaning: string }>;
 
 export type LaciTag = keyof typeof LACI_TAGS;
 export const LACI_TAG_KEYS = Object.keys(LACI_TAGS) as LaciTag[];
